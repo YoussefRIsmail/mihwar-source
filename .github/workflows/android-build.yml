@@ -36,6 +36,13 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Accept Android SDK Licenses
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses 2>/dev/null || yes | "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager --licenses 2>/dev/null || true
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -98,10 +105,14 @@ jobs:
           generate_release_notes: true
 
       - name: Publish to Public Releases Repo (Optional Dual-Repo Setup)
-        if: startsWith(github.ref, 'refs/tags/v') && env.RELEASES_TOKEN != ''
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
         run: |
+          if [ -z "$RELEASES_TOKEN" ]; then
+            echo "RELEASES_TOKEN not configured; skipping dual-repo release publish."
+            exit 0
+          fi
           TAG_NAME="${GITHUB_REF#refs/tags/}"
           GH_TOKEN="$RELEASES_TOKEN" gh release create "$TAG_NAME" ../dist/* \
             --repo YoussefRIsmail/mihwar-releases \
