@@ -5,6 +5,9 @@
  * Unauthorized copying, modification, or redistribution is strictly prohibited.
  */
 
+import java.time.LocalDate
+import java.time.ZoneOffset
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -12,6 +15,13 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
     id("com.google.devtools.ksp")
 }
+
+// Apply google-services plugin only when google-services.json is present (safe for CI without secret)
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
+val dynamicBuildDate: String = LocalDate.now(ZoneOffset.UTC).toString()
 
 android {
     namespace = "com.youssefreda.mihwar"
@@ -21,8 +31,8 @@ android {
         applicationId = "com.youssefreda.mihwar"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -36,6 +46,11 @@ android {
         )
         buildConfigField(
             "String",
+            "UPDATES_LIST_API_URL",
+            "\"https://api.github.com/repos/YoussefRIsmail/mihwar-releases/releases?per_page=10\""
+        )
+        buildConfigField(
+            "String",
             "RELEASES_PAGE_URL",
             "\"https://github.com/YoussefRIsmail/mihwar-releases/releases/latest\""
         )
@@ -43,7 +58,8 @@ android {
         buildConfigField("String", "DEVELOPER_PHONE", "\"+201019584594\"")
         buildConfigField("String", "DEVELOPER_PHONE_LOCAL", "\"01019584594\"")
         buildConfigField("String", "DEVELOPER_EMAIL", "\"yousefzaky25@outlook.com\"")
-        buildConfigField("String", "BUILD_DATE", "\"2026-12-25\"")
+        buildConfigField("String", "OWNER_EMAIL", "\"yousefzaky25@gmail.com\"")
+        buildConfigField("String", "BUILD_DATE", "\"$dynamicBuildDate\"")
     }
 
     val keystoreFile = file("release.jks")
@@ -116,8 +132,9 @@ dependencies {
     implementation(composeBom)
     androidTestImplementation(composeBom)
 
-    // Core & Lifecycle
+    // Core & Lifecycle & SplashScreen
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
@@ -142,11 +159,26 @@ dependencies {
 
     // Coroutines & Serialization
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
 
-    // Unit Testing
+    // Credential Manager & Google Sign-In & Drive AuthorizationClient
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation("com.google.android.gms:play-services-auth:21.3.0")
+
+    // Firebase Auth + Firestore ONLY (NO Analytics, NO AdMob, NO Crashlytics)
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-auth-ktx")
+    implementation("com.google.firebase:firebase-firestore-ktx")
+
+    // Unit & Instrumentation Testing
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    androidTestImplementation("androidx.room:room-testing:2.6.1")
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.compose.ui:ui-test-manifest")
 
     // Debug Tooling
     debugImplementation("androidx.compose.ui:ui-tooling")

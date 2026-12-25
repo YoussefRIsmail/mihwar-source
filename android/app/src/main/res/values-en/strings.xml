@@ -5,4 +5,26 @@
     <string name="notification_channel_reminders_desc">Scheduled task and weekly rhythm alerts for Mihwar</string>
     <string name="notification_action_done">Mark Done</string>
     <string name="notification_action_snooze">Snooze 10m</string>
+
+    <!-- Ownership & Legal -->
+    <string name="settings_about_title">About &amp; Ownership</string>
+    <string name="settings_copyright_statement">© 2026 All Rights Reserved — Developer: %1$s</string>
+    <string name="settings_legal_notice">This application is the exclusive intellectual property of the developer. Unauthorized copying, republishing, cloning, or commercial redistribution is strictly prohibited without prior written permission.</string>
+    <string name="settings_action_call">Call</string>
+    <string name="settings_action_whatsapp">WhatsApp</string>
+    <string name="settings_action_email">Email</string>
+    <string name="settings_privacy_policy">Privacy Policy</string>
+    <string name="settings_license_notice">License Notice</string>
+    <string name="settings_no_app_handler">No app is installed to handle this action on your device.</string>
+    <string name="settings_never_checked">Never checked</string>
+    <string name="settings_last_checked">Last checked: %1$s</string>
+    <string name="settings_check_updates">Check for Updates Now</string>
+    <string name="settings_auto_check_updates">Auto-check for updates (24h)</string>
+    <string name="settings_customize_features">Customize Features</string>
+    <string name="settings_owner_dashboard">Owner Stats Dashboard</string>
+    <string name="settings_cloud_sync">Account &amp; Cloud Sync (Google)</string>
+    <string name="settings_battery_opt">Battery Optimization Settings</string>
+    <string name="settings_export">Export</string>
+    <string name="settings_import">Import</string>
+    <string name="settings_wipe_data">Wipe all local data</string>
 </resources>

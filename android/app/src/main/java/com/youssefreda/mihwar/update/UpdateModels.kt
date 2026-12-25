@@ -12,6 +12,7 @@ data class UpdateInfo(
     val versionName: String,
     val changelog: String,
     val apkUrl: String?,
+    val apkFileName: String?,
     val releasePageUrl: String,
     val apkSizeBytes: Long,
     val publishedAt: String,
@@ -22,6 +23,7 @@ data class UpdateInfo(
 sealed interface UpdateCheckResult {
     data class UpdateAvailable(val info: UpdateInfo) : UpdateCheckResult
     data class UpToDate(val currentVersion: String) : UpdateCheckResult
+    data object NoReleasesYet : UpdateCheckResult
     data class Error(val message: String) : UpdateCheckResult
 }
 

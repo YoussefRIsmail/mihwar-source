@@ -54,8 +54,24 @@ jobs:
             chmod +x gradlew
           fi
 
+      - name: Decode google-services.json (Optional Firebase Secret)
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+            echo "Decoded app/google-services.json from secret."
+          else
+            echo "No GOOGLE_SERVICES_JSON_BASE64 secret configured; Firebase Auth/Firestore stays gracefully disabled."
+          fi
+
       - name: Run Unit Tests
-        run: gradle testDebugUnitTest --no-daemon
+        run: |
+          if [ -x ./gradlew ]; then
+            ./gradlew testDebugUnitTest --no-daemon
+          else
+            gradle testDebugUnitTest --no-daemon
+          fi
 
       - name: Decode Release Keystore (if configured)
         id: keystore
@@ -69,24 +85,43 @@ jobs:
             echo "signed=false" >> $GITHUB_OUTPUT
           fi
 
-      - name: Build Release APK (Signed if Secret Exists, Else Debug)
+      - name: Build Target APK (Signed Release if Secret Exists, Else Debug)
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          GRADLE_CMD="gradle"
+          if [ -x ./gradlew ]; then
+            GRADLE_CMD="./gradlew"
+          fi
           if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
-            gradle assembleRelease --no-daemon
+            $GRADLE_CMD assembleRelease --no-daemon
           else
-            gradle assembleDebug --no-daemon
+            $GRADLE_CMD assembleDebug --no-daemon
           fi
 
-      - name: Collect APK & Generate SHA-256 Checksum
+      - name: Collect Target APK & Generate SHA-256 Checksum
+        id: collect
         run: |
           mkdir -p ../dist
-          find app/build/outputs/apk -name "*.apk" -exec cp {} ../dist/ \;
+          rm -f ../dist/*
+          if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
+            TARGET_APK=$(find app/build/outputs/apk/release -maxdepth 1 -name "*.apk" ! -name "*unsigned*" | head -n 1)
+          else
+            TARGET_APK=$(find app/build/outputs/apk/debug -maxdepth 1 -name "*.apk" | head -n 1)
+          fi
+          if [ -z "$TARGET_APK" ] || [ ! -f "$TARGET_APK" ]; then
+            echo "ERROR: Target APK not found!"
+            exit 1
+          fi
+          cp "$TARGET_APK" ../dist/
           cd ../dist
-          sha256sum *.apk > SHA256SUMS.txt
+          APK_FILE=$(ls *.apk | head -n 1)
+          APK_HASH=$(sha256sum "$APK_FILE" | awk '{print $1}')
+          sha256sum "$APK_FILE" > SHA256SUMS.txt
+          echo "apk_file=$APK_FILE" >> $GITHUB_OUTPUT
+          echo "apk_sha256=$APK_HASH" >> $GITHUB_OUTPUT
           ls -lh
           cat SHA256SUMS.txt
 
@@ -97,27 +132,34 @@ jobs:
           path: dist/*
           retention-days: 30
 
-      - name: Publish GitHub Release on Tag
+      - name: Prepare Release Notes With Embedded SHA-256
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/*
-          generate_release_notes: true
+        run: |
+          cat <<EOF > ../dist/RELEASE_NOTES.md
+          ## مِحْوَر | Mihwar ${GITHUB_REF#refs/tags/}
 
-      - name: Publish to Public Releases Repo (Optional Dual-Repo Setup)
+          - **APK:** \`${{ steps.collect.outputs.apk_file }}\`
+          - **SHA256:** \`${{ steps.collect.outputs.apk_sha256 }}\`
+
+          SHA256: ${{ steps.collect.outputs.apk_sha256 }}
+
+          © 2026 Eng. Youssef Reda — All Rights Reserved.
+          EOF
+
+      - name: Publish to Public Releases Repo (Dual-Repo Setup)
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
         run: |
           if [ -z "$RELEASES_TOKEN" ]; then
-            echo "RELEASES_TOKEN not configured; skipping dual-repo release publish."
+            echo "RELEASES_TOKEN not configured; skipping dual-repo release publish to YoussefRIsmail/mihwar-releases."
             exit 0
           fi
           TAG_NAME="${GITHUB_REF#refs/tags/}"
-          GH_TOKEN="$RELEASES_TOKEN" gh release create "$TAG_NAME" ../dist/* \
+          GH_TOKEN="$RELEASES_TOKEN" gh release create "$TAG_NAME" ../dist/*.apk ../dist/SHA256SUMS.txt \
             --repo YoussefRIsmail/mihwar-releases \
             --title "Mihwar $TAG_NAME" \
-            --generate-notes || \
-          GH_TOKEN="$RELEASES_TOKEN" gh release upload "$TAG_NAME" ../dist/* \
+            --notes-file ../dist/RELEASE_NOTES.md || \
+          GH_TOKEN="$RELEASES_TOKEN" gh release upload "$TAG_NAME" ../dist/*.apk ../dist/SHA256SUMS.txt \
             --repo YoussefRIsmail/mihwar-releases \
             --clobber

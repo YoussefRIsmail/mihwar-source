@@ -13,38 +13,50 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.youssefreda.mihwar.BuildConfig
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 object UpdateDownloader {
 
     private const val UPDATES_SUBDIR = "updates"
     private const val APK_MIME = "application/vnd.android.package-archive"
+    private const val PROGRESS_THROTTLE_MS = 100L
 
     suspend fun downloadAndVerifyApk(
         context: Context,
         info: UpdateInfo,
+        requireChecksum: Boolean = !BuildConfig.DEBUG,
         onProgress: (DownloadState.Downloading) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
-        runCatching {
+        var conn: HttpURLConnection? = null
+        var outFile: File? = null
+        try {
             val apkUrl = info.apkUrl
                 ?: throw IllegalStateException("No verified APK download URL found in release.")
             require(UpdateChecker.isAllowedDownloadUrl(apkUrl)) {
                 "Blocked untrusted APK download host."
             }
 
+            if (requireChecksum && info.sha256.isNullOrBlank()) {
+                throw SecurityException(
+                    "Missing SHA-256 integrity hash for this release. Please download via browser."
+                )
+            }
+
             val baseCache = context.externalCacheDir ?: context.cacheDir
             val updatesDir = File(baseCache, UPDATES_SUBDIR).apply { mkdirs() }
-            // Clean old cached APKs
             updatesDir.listFiles()?.forEach { it.delete() }
-            val outFile = File(updatesDir, "mihwar-${info.versionName}.apk")
+            outFile = File(updatesDir, "mihwar-${info.versionName}.apk")
 
-            val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
+            conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = true
                 connectTimeout = 15_000
                 readTimeout = 30_000
@@ -57,48 +69,66 @@ object UpdateDownloader {
 
             // Re-validate final redirected URL
             if (!UpdateChecker.isAllowedDownloadUrl(conn.url.toString())) {
-                conn.disconnect()
                 throw SecurityException("Blocked redirected APK host.")
             }
 
             val totalBytes = conn.contentLengthLong.takeIf { it > 0 } ?: info.apkSizeBytes
             var downloaded = 0L
+            var lastEmitMs = 0L
+            var lastPercent = -1
             val digest = MessageDigest.getInstance("SHA-256")
+            val ctx = currentCoroutineContext()
 
             conn.inputStream.use { input ->
                 FileOutputStream(outFile).use { output ->
                     val buffer = ByteArray(16 * 1024)
                     while (true) {
+                        ctx.ensureActive()
                         val read = input.read(buffer)
                         if (read == -1) break
                         output.write(buffer, 0, read)
                         digest.update(buffer, 0, read)
                         downloaded += read
+
                         val pct = if (totalBytes > 0) {
                             ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
                         } else {
                             0
                         }
-                        onProgress(DownloadState.Downloading(pct, downloaded, totalBytes))
+                        val now = System.currentTimeMillis()
+                        if (pct != lastPercent && (now - lastEmitMs >= PROGRESS_THROTTLE_MS || pct == 100)) {
+                            lastEmitMs = now
+                            lastPercent = pct
+                            onProgress(DownloadState.Downloading(pct, downloaded, totalBytes))
+                        }
                     }
                     output.flush()
                 }
             }
-            conn.disconnect()
 
             if (outFile.length() == 0L) {
+                outFile.delete()
                 throw IllegalStateException("Downloaded APK is empty.")
             }
 
-            info.sha256?.let { expected ->
+            val expectedSha = info.sha256
+            if (!expectedSha.isNullOrBlank()) {
                 val actual = digest.digest().joinToString("") { "%02x".format(it) }
-                if (!actual.equals(expected, ignoreCase = true)) {
+                if (!actual.equals(expectedSha, ignoreCase = true)) {
                     outFile.delete()
-                    throw SecurityException("APK SHA-256 checksum mismatch.")
+                    throw SecurityException("APK SHA-256 integrity verification failed.")
                 }
+            } else if (requireChecksum) {
+                outFile.delete()
+                throw SecurityException("Missing SHA-256 integrity hash.")
             }
 
-            outFile
+            Result.success(outFile)
+        } catch (t: Throwable) {
+            outFile?.takeIf { it.exists() }?.delete()
+            Result.failure(t)
+        } finally {
+            conn?.disconnect()
         }
     }
 

@@ -1,0 +1,156 @@
+/*
+ * Mihwar (مِحْوَر) — Firestore Security Rules
+ * Copyright (c) 2026 Eng. Youssef Reda. All Rights Reserved.
+ */
+
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: users
+// Document ID: {uid} (matches Firebase Auth UID)
+// Fields:
+//   - email: string (required, immutable, valid email, 5-254 chars, must match auth token email)
+//   - createdAt: timestamp | int (required, immutable, valid timestamp or epoch ms)
+//   - lastSeenAt: timestamp | int (required, mutable, valid timestamp or epoch ms)
+//   - appVersion: string (required, mutable, 1-32 chars)
+//   - deviceLang: string (required, mutable, 2-16 chars)
+//
+// Collection: stats
+// Document ID: overview
+// Fields:
+//   - totalUsers: int (required, >= 0)
+//     Read/create restricted to verified app owner.
+//     Update allowed for app owner, or authenticated user incrementing by exactly +1.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is from an authenticated Firebase user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user matches the target document UID
+    function isSelf(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    // Check if the authenticated user is the verified app owner
+    function isOwner() {
+      return isAuthenticated() &&
+             request.auth.token.email == "yousefzaky25@gmail.com" &&
+             request.auth.token.email_verified == true;
+    }
+
+    // Validate that the document contains only the allowed fields
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Validate that all required fields exist
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Validate string type and length bounds
+    function isValidString(value, minLen, maxLen) {
+      return value is string &&
+             value.size() >= minLen &&
+             value.size() <= maxLen;
+    }
+
+    // Validate email format and reasonable length (RFC 5321 max 254 chars)
+    function isValidEmail(email) {
+      return isValidString(email, 5, 254) &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Validate timestamp or positive epoch-millisecond integer (bounded before year 2100)
+    function isValidTimestampOrInt(value) {
+      return (value is timestamp && value <= request.time + duration.value(5, 'm')) ||
+             (value is int && value > 0 && value <= 4102444800000);
+    }
+
+    // Ensure specified fields were not modified during an update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update)
+    // ===============================================================
+
+    function isValidUser(data) {
+      let allowedFields = ['email', 'createdAt', 'lastSeenAt', 'appVersion', 'deviceLang'];
+      return hasOnlyAllowedFields(data, allowedFields) &&
+             hasRequiredFields(data, allowedFields) &&
+             isValidEmail(data.email) &&
+             'email' in request.auth.token &&
+             data.email == request.auth.token.email &&
+             isValidTimestampOrInt(data.createdAt) &&
+             isValidTimestampOrInt(data.lastSeenAt) &&
+             isValidString(data.appVersion, 1, 32) &&
+             isValidString(data.deviceLang, 2, 16);
+    }
+
+    function isValidStatsOverview(data) {
+      let allowedFields = ['totalUsers'];
+      return hasOnlyAllowedFields(data, allowedFields) &&
+             hasRequiredFields(data, allowedFields) &&
+             data.totalUsers is int &&
+             data.totalUsers >= 0;
+    }
+
+    function isValidTotalUsersIncrement() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['totalUsers']) &&
+             request.resource.data.totalUsers == resource.data.totalUsers + 1;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Minimal non-sensitive per-user metadata (PII: contains email, strictly scoped)
+    match /users/{uid} {
+      allow read: if isSelf(uid) || isOwner();
+
+      allow create: if isSelf(uid) &&
+                       isValidUser(request.resource.data);
+
+      allow update: if isSelf(uid) &&
+                       isValidUser(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['email', 'createdAt']);
+
+      allow delete: if isSelf(uid);
+    }
+
+    // App-wide aggregate statistics (Spark plan zero-cost counter)
+    match /stats/overview {
+      allow read: if isOwner();
+
+      allow create: if isOwner() &&
+                       isValidStatsOverview(request.resource.data);
+
+      allow update: if isValidStatsOverview(request.resource.data) &&
+                       (isOwner() || (isAuthenticated() && isValidTotalUsersIncrement()));
+
+      allow delete: if false;
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -5,4 +5,26 @@
     <string name="notification_channel_reminders_desc">تنبيهات المواعيد والمهام اليومية والأسبوعية في مِحْوَر</string>
     <string name="notification_action_done">تم الإنجاز</string>
     <string name="notification_action_snooze">غفوة 10 د</string>
+
+    <!-- Ownership & Legal -->
+    <string name="settings_about_title">حول التطبيق وحقوق الملكية</string>
+    <string name="settings_copyright_statement">جميع الحقوق محفوظة © 2026 — المطور: %1$s</string>
+    <string name="settings_legal_notice">هذا التطبيق بملكية فكرية حصرية للمطور. يُمنع إعادة نشر الكود المصدري أو استنساخ الهوية أو التوزيع التجاري دون إذن خطي مسبق.</string>
+    <string name="settings_action_call">اتصال هاتفي</string>
+    <string name="settings_action_whatsapp">تواصل واتساب</string>
+    <string name="settings_action_email">بريد إلكتروني</string>
+    <string name="settings_privacy_policy">سياسة الخصوصية</string>
+    <string name="settings_license_notice">عرض الترخيص</string>
+    <string name="settings_no_app_handler">لا يوجد تطبيق مثبت لفتح هذا الإجراء على جهازك.</string>
+    <string name="settings_never_checked">لم يتم التحقق بعد</string>
+    <string name="settings_last_checked">آخر تحقق: %1$s</string>
+    <string name="settings_check_updates">التحقق الآن</string>
+    <string name="settings_auto_check_updates">التحقق التلقائي من التحديثات</string>
+    <string name="settings_customize_features">إدارة الوحدات والمزايا</string>
+    <string name="settings_owner_dashboard">لوحة إحصائيات المالك</string>
+    <string name="settings_cloud_sync">الحساب والمزامنة السحابية (Google)</string>
+    <string name="settings_battery_opt">تحسين عمل التنبيهات بالخلفية</string>
+    <string name="settings_export">تصدير</string>
+    <string name="settings_import">استيراد</string>
+    <string name="settings_wipe_data">حذف جميع البيانات المحلية</string>
 </resources>

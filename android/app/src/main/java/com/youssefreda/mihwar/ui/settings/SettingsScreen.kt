@@ -7,9 +7,11 @@
 
 package com.youssefreda.mihwar.ui.settings
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,20 +22,23 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -58,38 +63,57 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.youssefreda.mihwar.BuildConfig
+import com.youssefreda.mihwar.R
+import com.youssefreda.mihwar.data.cloud.SyncState
 import com.youssefreda.mihwar.domain.AppLanguage
 import com.youssefreda.mihwar.domain.ThemeMode
 import com.youssefreda.mihwar.ui.MihwarViewModel
-import java.text.SimpleDateFormat
+import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+
+private fun safeLaunchIntent(context: Context, intent: Intent, fallbackMsg: String) {
+    runCatching {
+        context.startActivity(intent)
+    }.onFailure {
+        Toast.makeText(context, fallbackMsg, Toast.LENGTH_SHORT).show()
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     viewModel: MihwarViewModel,
     onExportBackup: () -> Unit,
-    onImportBackup: () -> Unit
+    onImportBackup: () -> Unit,
+    onOpenFeatures: () -> Unit,
+    onOpenOwnerStats: () -> Unit
 ) {
     val context = LocalContext.current
     val prefs by viewModel.prefs.collectAsState()
     val updateState by viewModel.updateUiState.collectAsState()
+    val currentUser by viewModel.currentUser.collectAsState()
+    val syncState by viewModel.syncState.collectAsState()
     val isArabic = prefs.language == AppLanguage.AR
+    val activeLocale = if (isArabic) Locale("ar") else Locale.ENGLISH
+
+    val noAppMsg = stringResource(R.string.settings_no_app_handler)
+    val neverCheckedMsg = stringResource(R.string.settings_never_checked)
 
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showLicenseDialog by remember { mutableStateOf(false) }
     var wipeStep by remember { mutableStateOf(0) }
 
-    val lastCheckedText = remember(prefs.lastUpdateCheckMs, isArabic) {
+    val lastCheckedText = remember(prefs.lastUpdateCheckMs, activeLocale, neverCheckedMsg) {
         if (prefs.lastUpdateCheckMs == 0L) {
-            if (isArabic) "لم يتم التحقق بعد" else "Never checked"
+            neverCheckedMsg
         } else {
-            val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ENGLISH)
-            sdf.format(Date(prefs.lastUpdateCheckMs))
+            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, activeLocale)
+                .format(Date(prefs.lastUpdateCheckMs))
         }
     }
 
@@ -104,6 +128,131 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold
             )
+        }
+
+        // Customize Features (Modular Toggles)
+        item {
+            SettingsCard(title = stringResource(R.string.settings_customize_features)) {
+                Text(
+                    text = if (isArabic) {
+                        "فعّل أو أخفِ وحدات التطبيق بحرية (Big 3، مؤقت التركيز، صندوق الأفكار، ترحيل متبقيات أمس...)."
+                    } else {
+                        "Enable or hide app modules freely (Big 3, Focus Timer, Brain Dump, Smart Carryover...)."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = onOpenFeatures,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text(stringResource(R.string.settings_customize_features))
+                }
+            }
+        }
+
+        // Zero-Cost Google Sign-In & Drive appDataFolder Sync
+        item {
+            SettingsCard(title = stringResource(R.string.settings_cloud_sync)) {
+                val user = currentUser
+                if (user == null) {
+                    Text(
+                        text = if (isArabic) {
+                            "التطبيق يعمل 100% بدون حساب. سجّل الدخول اختيارياً لمزامنة نسختك الاحتياطية داخل Google Drive الخاص بك."
+                        } else {
+                            "Mihwar works 100% offline. Optionally sign in to sync backups inside your own Google Drive appDataFolder."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = { viewModel.signInWithGoogle(context) },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.size(8.dp))
+                        Text(if (isArabic) "المتابعة باستخدام Google" else "Continue with Google")
+                    }
+                } else {
+                    Text(
+                        text = user.email,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(if (isArabic) "المزامنة التلقائية عبر Drive" else "Auto-sync via Drive")
+                        Switch(
+                            checked = prefs.cloudSyncEnabled,
+                            onCheckedChange = { viewModel.setCloudSyncEnabled(it) }
+                        )
+                    }
+                    when (val st = syncState) {
+                        is SyncState.Syncing -> Text(
+                            text = if (isArabic) "جاري المزامنة..." else "Syncing...",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        is SyncState.Success -> {
+                            val t = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, activeLocale)
+                                .format(Date(st.syncedAtMs))
+                            Text(
+                                text = if (isArabic) "آخر مزامنة: $t" else "Last synced: $t",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        is SyncState.Error -> Text(
+                            text = st.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        SyncState.Idle -> Unit
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { viewModel.syncNowToDrive() },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text(if (isArabic) "مزامنة الآن" else "Sync Now")
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.signOutGoogle() },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(if (isArabic) "تسجيل خروج" else "Sign Out")
+                        }
+                    }
+
+                    // Owner-Only Dashboard Button (verified yousefzaky25@gmail.com)
+                    if (user.isOwner) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        OutlinedButton(
+                            onClick = onOpenOwnerStats,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.size(8.dp))
+                            Text(stringResource(R.string.settings_owner_dashboard))
+                        }
+                    }
+                }
+            }
         }
 
         // Appearance & Language
@@ -206,17 +355,17 @@ fun SettingsScreen(
                 }
                 OutlinedButton(
                     onClick = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                            )
-                        }
+                        safeLaunchIntent(
+                            context,
+                            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+                            noAppMsg
+                        )
                     },
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Icon(Icons.Rounded.BatteryAlert, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(6.dp))
-                    Text(if (isArabic) "تحسين عمل التنبيهات بالخلفية" else "Battery Optimization Settings")
+                    Text(stringResource(R.string.settings_battery_opt))
                 }
             }
         }
@@ -244,7 +393,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.size(6.dp))
-                        Text(if (isArabic) "تصدير" else "Export")
+                        Text(stringResource(R.string.settings_export))
                     }
                     OutlinedButton(
                         onClick = onImportBackup,
@@ -253,7 +402,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.size(6.dp))
-                        Text(if (isArabic) "استيراد" else "Import")
+                        Text(stringResource(R.string.settings_import))
                     }
                 }
                 TextButton(
@@ -262,7 +411,7 @@ fun SettingsScreen(
                 ) {
                     Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(6.dp))
-                    Text(if (isArabic) "حذف جميع البيانات المحلية" else "Wipe all local data")
+                    Text(stringResource(R.string.settings_wipe_data))
                 }
             }
         }
@@ -275,14 +424,25 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(if (isArabic) "التحقق التلقائي من التحديثات" else "Auto-check for updates (24h)")
+                    Text(stringResource(R.string.settings_auto_check_updates))
                     Switch(
                         checked = prefs.autoCheckUpdates,
                         onCheckedChange = { viewModel.setAutoCheckUpdates(it) }
                     )
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(if (isArabic) "تضمين النسخ التجريبية (Beta)" else "Include Beta releases")
+                    Switch(
+                        checked = prefs.includeBetaUpdates,
+                        onCheckedChange = { viewModel.setIncludeBetaUpdates(it) }
+                    )
+                }
                 Text(
-                    text = if (isArabic) "آخر تحقق: $lastCheckedText" else "Last checked: $lastCheckedText",
+                    text = stringResource(R.string.settings_last_checked, lastCheckedText),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -310,7 +470,7 @@ fun SettingsScreen(
                         Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                     Spacer(Modifier.size(8.dp))
-                    Text(if (isArabic) "التحقق الآن" else "Check for Updates Now")
+                    Text(stringResource(R.string.settings_check_updates))
                 }
             }
         }
@@ -336,7 +496,7 @@ fun SettingsScreen(
                             tint = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = if (isArabic) "حول التطبيق وحقوق الملكية" else "About & Ownership",
+                            text = stringResource(R.string.settings_about_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -350,17 +510,13 @@ fun SettingsScreen(
                     )
 
                     Text(
-                        text = "جميع الحقوق محفوظة © 2026 — المطور: ${BuildConfig.DEVELOPER_NAME}",
+                        text = stringResource(R.string.settings_copyright_statement, BuildConfig.DEVELOPER_NAME),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold
                     )
 
                     Text(
-                        text = if (isArabic) {
-                            "هذا التطبيق بملكية فكرية حصرية للمطور. يُمنع إعادة نشر الكود المصدري أو استنساخ الهوية أو التوزيع التجاري دون إذن خطي مسبق."
-                        } else {
-                            "This application is the exclusive intellectual property of the developer. Unauthorized copying, republishing, cloning, or commercial redistribution is strictly prohibited without prior written permission."
-                        },
+                        text = stringResource(R.string.settings_legal_notice),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -374,59 +530,59 @@ fun SettingsScreen(
                     ) {
                         OutlinedButton(
                             onClick = {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_DIAL, Uri.parse("tel:${BuildConfig.DEVELOPER_PHONE}"))
-                                    )
-                                }
+                                safeLaunchIntent(
+                                    context,
+                                    Intent(Intent.ACTION_DIAL, Uri.parse("tel:${BuildConfig.DEVELOPER_PHONE}")),
+                                    noAppMsg
+                                )
                             },
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.size(6.dp))
-                            Text(if (isArabic) "اتصال هاتفي" else "Call")
+                            Text(stringResource(R.string.settings_action_call))
                         }
 
                         Button(
                             onClick = {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/201019584594"))
-                                    )
-                                }
+                                safeLaunchIntent(
+                                    context,
+                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/201019584594")),
+                                    noAppMsg
+                                )
                             },
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             Icon(Icons.Rounded.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.size(6.dp))
-                            Text(if (isArabic) "تواصل واتساب" else "WhatsApp")
+                            Text(stringResource(R.string.settings_action_whatsapp))
                         }
 
                         OutlinedButton(
                             onClick = {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(
-                                            Intent.ACTION_SENDTO,
-                                            Uri.parse("mailto:${BuildConfig.DEVELOPER_EMAIL}?subject=Mihwar%20App%20Support")
-                                        )
-                                    )
-                                }
+                                safeLaunchIntent(
+                                    context,
+                                    Intent(
+                                        Intent.ACTION_SENDTO,
+                                        Uri.parse("mailto:${BuildConfig.DEVELOPER_EMAIL}?subject=Mihwar%20App%20Support")
+                                    ),
+                                    noAppMsg
+                                )
                             },
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             Icon(Icons.Rounded.Email, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.size(6.dp))
-                            Text(if (isArabic) "بريد إلكتروني" else "Email")
+                            Text(stringResource(R.string.settings_action_email))
                         }
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TextButton(onClick = { showPrivacyDialog = true }) {
-                            Text(if (isArabic) "سياسة الخصوصية" else "Privacy Policy")
+                            Text(stringResource(R.string.settings_privacy_policy))
                         }
                         TextButton(onClick = { showLicenseDialog = true }) {
-                            Text(if (isArabic) "عرض الترخيص" else "License Notice")
+                            Text(stringResource(R.string.settings_license_notice))
                         }
                     }
 
@@ -443,13 +599,13 @@ fun SettingsScreen(
     if (showPrivacyDialog) {
         AlertDialog(
             onDismissRequest = { showPrivacyDialog = false },
-            title = { Text(if (isArabic) "سياسة الخصوصية" else "Privacy Policy") },
+            title = { Text(stringResource(R.string.settings_privacy_policy)) },
             text = {
                 Text(
                     if (isArabic) {
-                        "تطبيق مِحْوَر يعمل محلياً بالكامل بدون إعلانات أو تتبع أو خوادم تحليلات. جميع مهامك وتأملاتك وأهدافك محفوظة على جهازك فقط. الاتصال بالإنترنت يُستخدم فقط عند التحقق من وجود تحديثات للتطبيق."
+                        "تطبيق مِحْوَر يعمل محلياً بالكامل بدون إعلانات أو تتبع أو خوادم تحليلات. جميع مهامك وتأملاتك وأهدافك محفوظة على جهازك فقط. عند تفعيل المزامنة السحابية الاختيارية، تُخزَّن نسختك الاحتياطية داخل مساحة Google Drive الخاصة بك."
                     } else {
-                        "Mihwar operates completely offline with zero ads, zero tracking, and zero analytics servers. All tasks, reflections, and goals stay strictly on your device. Internet access is used solely to check for app updates."
+                        "Mihwar operates completely offline with zero ads, zero tracking, and zero analytics servers. All tasks, reflections, and goals stay strictly on your device. Optional cloud sync stores your backup solely in your own Google Drive appDataFolder."
                     }
                 )
             },
@@ -464,7 +620,7 @@ fun SettingsScreen(
     if (showLicenseDialog) {
         AlertDialog(
             onDismissRequest = { showLicenseDialog = false },
-            title = { Text(if (isArabic) "إشعار الترخيص" else "License Notice") },
+            title = { Text(stringResource(R.string.settings_license_notice)) },
             text = {
                 Text(
                     "Proprietary — All Rights Reserved © 2026 Eng. Youssef Reda.\n\n" +

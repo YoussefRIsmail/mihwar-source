@@ -7,16 +7,17 @@
 
 package com.youssefreda.mihwar
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
+import android.app.Activity
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -38,7 +39,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -48,7 +49,11 @@ import com.youssefreda.mihwar.ui.MihwarViewModel
 import com.youssefreda.mihwar.ui.goals.GoalsScreen
 import com.youssefreda.mihwar.ui.insights.InsightsScreen
 import com.youssefreda.mihwar.ui.navigation.MihwarDestination
+import com.youssefreda.mihwar.ui.onboarding.OnboardingScreen
+import com.youssefreda.mihwar.ui.owner.OwnerStatsScreen
+import com.youssefreda.mihwar.ui.settings.FeaturesScreen
 import com.youssefreda.mihwar.ui.settings.SettingsScreen
+import com.youssefreda.mihwar.ui.theme.MihwarMotion
 import com.youssefreda.mihwar.ui.theme.MihwarTheme
 import com.youssefreda.mihwar.ui.today.TodayScreen
 import com.youssefreda.mihwar.ui.week.WeekScreen
@@ -59,32 +64,39 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: MihwarViewModel by viewModels()
 
-    private val notificationPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* graceful */ }
-
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
+        // Note: Per v1.1.0 Permission Timing Rule, notification permission is NOT
+        // requested aggressively on launch.
 
         setContent {
             val prefs by viewModel.prefs.collectAsState()
             val updateState by viewModel.updateUiState.collectAsState()
             val toastMessage by viewModel.toastMessage.collectAsState()
             val pendingRestore by viewModel.pendingRestore.collectAsState()
+            val pendingDriveConsent by viewModel.pendingDriveConsent.collectAsState()
 
             val isArabic = prefs.language == AppLanguage.AR
             val layoutDirection = if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
             val scope = rememberCoroutineScope()
             val snackbarHostState = remember { SnackbarHostState() }
+
+            val driveConsentLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartIntentSenderForResult()
+            ) { result ->
+                viewModel.clearPendingDriveConsent()
+                if (result.resultCode == Activity.RESULT_OK) {
+                    viewModel.syncNowToDrive()
+                }
+            }
+
+            LaunchedEffect(pendingDriveConsent) {
+                pendingDriveConsent?.let { sender ->
+                    driveConsentLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                }
+            }
 
             val exportLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.CreateDocument("application/json")
@@ -136,53 +148,79 @@ class MainActivity : ComponentActivity() {
 
             CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
                 MihwarTheme(themeMode = prefs.themeMode) {
-                    val navController = rememberNavController()
-                    val backStackEntry by navController.currentBackStackEntryAsState()
-                    val currentRoute = backStackEntry?.destination?.route
+                    if (!prefs.onboardingCompleted) {
+                        OnboardingScreen(
+                            viewModel = viewModel,
+                            onFinish = { viewModel.setOnboardingCompleted(true) }
+                        )
+                    } else {
+                        val navController = rememberNavController()
+                        val backStackEntry by navController.currentBackStackEntryAsState()
+                        val currentRoute = backStackEntry?.destination?.route
+                        val showBottomBar = currentRoute != "features" && currentRoute != "owner_stats"
 
-                    Scaffold(
-                        snackbarHost = { SnackbarHost(snackbarHostState) },
-                        containerColor = MaterialTheme.colorScheme.background,
-                        bottomBar = {
-                            NavigationBar(
-                                containerColor = MaterialTheme.colorScheme.surface
-                            ) {
-                                MihwarDestination.entries.forEach { dest ->
-                                    NavigationBarItem(
-                                        selected = currentRoute == dest.route,
-                                        onClick = {
-                                            navController.navigate(dest.route) {
-                                                popUpTo(MihwarDestination.TODAY.route) { saveState = true }
-                                                launchSingleTop = true
-                                                restoreState = true
-                                            }
-                                        },
-                                        icon = { Icon(dest.icon, contentDescription = null) },
-                                        label = { Text(if (isArabic) dest.labelAr else dest.labelEn) }
-                                    )
+                        Scaffold(
+                            snackbarHost = { SnackbarHost(snackbarHostState) },
+                            containerColor = MaterialTheme.colorScheme.background,
+                            bottomBar = {
+                                if (showBottomBar) {
+                                    NavigationBar(
+                                        containerColor = MaterialTheme.colorScheme.surface
+                                    ) {
+                                        MihwarDestination.entries.forEach { dest ->
+                                            NavigationBarItem(
+                                                selected = currentRoute == dest.route,
+                                                onClick = {
+                                                    navController.navigate(dest.route) {
+                                                        popUpTo(MihwarDestination.TODAY.route) { saveState = true }
+                                                        launchSingleTop = true
+                                                        restoreState = true
+                                                    }
+                                                },
+                                                icon = { Icon(dest.icon, contentDescription = null) },
+                                                label = { Text(if (isArabic) dest.labelAr else dest.labelEn) }
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                        }
-                    ) { innerPadding ->
-                        NavHost(
-                            navController = navController,
-                            startDestination = MihwarDestination.TODAY.route,
-                            modifier = Modifier.padding(innerPadding)
-                        ) {
-                            composable(MihwarDestination.TODAY.route) { TodayScreen(viewModel) }
-                            composable(MihwarDestination.WEEK.route) { WeekScreen(viewModel) }
-                            composable(MihwarDestination.INSIGHTS.route) { InsightsScreen(viewModel) }
-                            composable(MihwarDestination.GOALS.route) { GoalsScreen(viewModel) }
-                            composable(MihwarDestination.SETTINGS.route) {
-                                SettingsScreen(
-                                    viewModel = viewModel,
-                                    onExportBackup = {
-                                        exportLauncher.launch("mihwar-backup-v1.json")
-                                    },
-                                    onImportBackup = {
-                                        importLauncher.launch(arrayOf("application/json", "text/plain"))
-                                    }
-                                )
+                        ) { innerPadding ->
+                            NavHost(
+                                navController = navController,
+                                startDestination = MihwarDestination.TODAY.route,
+                                modifier = Modifier.padding(innerPadding),
+                                enterTransition = { fadeIn(MihwarMotion.standardSpring()) },
+                                exitTransition = { fadeOut(MihwarMotion.standardSpring()) }
+                            ) {
+                                composable(MihwarDestination.TODAY.route) { TodayScreen(viewModel) }
+                                composable(MihwarDestination.WEEK.route) { WeekScreen(viewModel) }
+                                composable(MihwarDestination.INSIGHTS.route) { InsightsScreen(viewModel) }
+                                composable(MihwarDestination.GOALS.route) { GoalsScreen(viewModel) }
+                                composable(MihwarDestination.SETTINGS.route) {
+                                    SettingsScreen(
+                                        viewModel = viewModel,
+                                        onExportBackup = {
+                                            exportLauncher.launch("mihwar-backup-v1.json")
+                                        },
+                                        onImportBackup = {
+                                            importLauncher.launch(arrayOf("application/json", "text/plain"))
+                                        },
+                                        onOpenFeatures = { navController.navigate("features") },
+                                        onOpenOwnerStats = { navController.navigate("owner_stats") }
+                                    )
+                                }
+                                composable("features") {
+                                    FeaturesScreen(
+                                        viewModel = viewModel,
+                                        onBack = { navController.popBackStack() }
+                                    )
+                                }
+                                composable("owner_stats") {
+                                    OwnerStatsScreen(
+                                        viewModel = viewModel,
+                                        onBack = { navController.popBackStack() }
+                                    )
+                                }
                             }
                         }
                     }

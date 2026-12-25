@@ -12,6 +12,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.youssefreda.mihwar.BuildConfig
 import com.youssefreda.mihwar.data.MihwarRepository
 import com.youssefreda.mihwar.data.local.TaskEntity
 import java.time.LocalDate
@@ -21,9 +22,9 @@ import java.time.ZoneId
 
 object AlarmScheduler {
 
-    const val ACTION_ALARM_TRIGGER = "com.youssefreda.mihwar.ACTION_ALARM_TRIGGER"
-    const val ACTION_MARK_DONE = "com.youssefreda.mihwar.ACTION_MARK_DONE"
-    const val ACTION_SNOOZE_10M = "com.youssefreda.mihwar.ACTION_SNOOZE_10M"
+    const val ACTION_ALARM_TRIGGER = "${BuildConfig.APPLICATION_ID}.ACTION_ALARM_TRIGGER"
+    const val ACTION_MARK_DONE = "${BuildConfig.APPLICATION_ID}.ACTION_MARK_DONE"
+    const val ACTION_SNOOZE_10M = "${BuildConfig.APPLICATION_ID}.ACTION_SNOOZE_10M"
 
     const val EXTRA_TASK_ID = "extra_task_id"
     const val EXTRA_TASK_TITLE = "extra_task_title"

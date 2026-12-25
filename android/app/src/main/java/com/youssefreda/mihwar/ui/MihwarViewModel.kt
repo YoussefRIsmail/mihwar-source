@@ -8,19 +8,26 @@
 package com.youssefreda.mihwar.ui
 
 import android.app.Application
+import android.content.Context
+import android.content.IntentSender
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.youssefreda.mihwar.BuildConfig
 import com.youssefreda.mihwar.MihwarApp
 import com.youssefreda.mihwar.data.MihwarRepository
 import com.youssefreda.mihwar.data.backup.BackupManager
 import com.youssefreda.mihwar.data.backup.MihwarBackupPayload
-import com.youssefreda.mihwar.data.local.DailyCompletionEntity
+import com.youssefreda.mihwar.data.cloud.CloudUser
+import com.youssefreda.mihwar.data.cloud.DriveAppDataSyncManager
+import com.youssefreda.mihwar.data.cloud.DriveAuthResult
+import com.youssefreda.mihwar.data.cloud.GoogleAuthAndStatsManager
+import com.youssefreda.mihwar.data.cloud.OwnerStats
+import com.youssefreda.mihwar.data.cloud.SyncState
 import com.youssefreda.mihwar.data.local.GoalEntity
 import com.youssefreda.mihwar.data.local.MilestoneEntity
 import com.youssefreda.mihwar.data.local.TaskEntity
+import com.youssefreda.mihwar.data.prefs.FeatureModuleKey
 import com.youssefreda.mihwar.data.prefs.UserPreferences
 import com.youssefreda.mihwar.domain.AppLanguage
 import com.youssefreda.mihwar.domain.RecurrenceType
@@ -33,6 +40,8 @@ import com.youssefreda.mihwar.update.UpdateChecker
 import com.youssefreda.mihwar.update.UpdateDownloader
 import com.youssefreda.mihwar.update.UpdateInfo
 import java.time.LocalDate
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -79,8 +88,30 @@ class MihwarViewModel(application: Application) : AndroidViewModel(application) 
     private val _pendingRestore = MutableStateFlow<MihwarBackupPayload?>(null)
     val pendingRestore: StateFlow<MihwarBackupPayload?> = _pendingRestore.asStateFlow()
 
+    // Cloud Auth, Drive Sync & Owner Stats
+    private val _currentUser = MutableStateFlow<CloudUser?>(GoogleAuthAndStatsManager.getCurrentUser(app))
+    val currentUser: StateFlow<CloudUser?> = _currentUser.asStateFlow()
+
+    private val _syncState = MutableStateFlow<SyncState>(SyncState.Idle)
+    val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
+
+    private val _pendingDriveConsent = MutableStateFlow<IntentSender?>(null)
+    val pendingDriveConsent: StateFlow<IntentSender?> = _pendingDriveConsent.asStateFlow()
+
+    private val _ownerStats = MutableStateFlow<OwnerStats?>(null)
+    val ownerStats: StateFlow<OwnerStats?> = _ownerStats.asStateFlow()
+
+    private val _ownerStatsLoading = MutableStateFlow(false)
+    val ownerStatsLoading: StateFlow<Boolean> = _ownerStatsLoading.asStateFlow()
+
+    private val _ownerStatsError = MutableStateFlow<String?>(null)
+    val ownerStatsError: StateFlow<String?> = _ownerStatsError.asStateFlow()
+
+    private var autoSyncJob: Job? = null
+
     init {
         autoCheckForUpdatesIfDue()
+        pingSignedInUserIfDue()
     }
 
     fun clearToast() {
@@ -129,6 +160,7 @@ class MihwarViewModel(application: Application) : AndroidViewModel(application) 
             )
             repository.saveTask(task)
             rescheduleAlarms()
+            scheduleAutoCloudSync()
         }
     }
 
@@ -136,24 +168,14 @@ class MihwarViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             AlarmScheduler.cancelTaskAlarm(app, task.id)
             repository.deleteTask(task)
+            scheduleAutoCloudSync()
         }
     }
 
     fun toggleTaskCompleted(taskId: Long, date: LocalDate, completed: Boolean) {
         viewModelScope.launch {
             repository.setTaskCompleted(taskId, date, completed)
-        }
-    }
-
-    fun overrideTaskForDate(
-        taskId: Long,
-        date: LocalDate,
-        newTitle: String?,
-        newStartMinute: Int?,
-        skipForDay: Boolean = false
-    ) {
-        viewModelScope.launch {
-            repository.overrideTaskForDate(taskId, date, newTitle, newStartMinute, skipForDay)
+            scheduleAutoCloudSync()
         }
     }
 
@@ -175,22 +197,14 @@ class MihwarViewModel(application: Application) : AndroidViewModel(application) 
                 repository.saveTask(task.copy(weekdaysCsv = existingDays.sorted().joinToString(",")))
             }
             rescheduleAlarms()
-        }
-    }
-
-    fun moveTaskToDay(task: TaskEntity, fromIsoDay: Int, toIsoDay: Int) {
-        viewModelScope.launch {
-            val updatedDays = MihwarRepository.parseWeekdays(task.weekdaysCsv).toMutableSet()
-            updatedDays.remove(fromIsoDay)
-            updatedDays.add(toIsoDay)
-            repository.saveTask(task.copy(weekdaysCsv = updatedDays.sorted().joinToString(",")))
-            rescheduleAlarms()
+            scheduleAutoCloudSync()
         }
     }
 
     fun saveReflection(date: LocalDate, content: String) {
         viewModelScope.launch {
             repository.saveReflection(date, content)
+            scheduleAutoCloudSync()
             val isAr = prefs.value.language == AppLanguage.AR
             _toastMessage.value = if (isAr) "تم حفظ تأمل اليوم" else "Reflection saved"
         }
@@ -207,15 +221,15 @@ class MihwarViewModel(application: Application) : AndroidViewModel(application) 
                     status = status
                 )
             )
+            scheduleAutoCloudSync()
         }
     }
 
-    fun updateGoal(goal: GoalEntity) {
-        viewModelScope.launch { repository.saveGoal(goal) }
-    }
-
     fun deleteGoal(goal: GoalEntity) {
-        viewModelScope.launch { repository.deleteGoal(goal) }
+        viewModelScope.launch {
+            repository.deleteGoal(goal)
+            scheduleAutoCloudSync()
+        }
     }
 
     fun addMilestone(goalId: Long, title: String, targetCount: Int) {
@@ -228,6 +242,7 @@ class MihwarViewModel(application: Application) : AndroidViewModel(application) 
                     targetCount = targetCount.coerceAtLeast(1)
                 )
             )
+            scheduleAutoCloudSync()
         }
     }
 
@@ -240,14 +255,11 @@ class MihwarViewModel(application: Application) : AndroidViewModel(application) 
                     isDone = next >= milestone.targetCount
                 )
             )
+            scheduleAutoCloudSync()
         }
     }
 
-    fun deleteMilestone(milestone: MilestoneEntity) {
-        viewModelScope.launch { repository.deleteMilestone(milestone) }
-    }
-
-    // Preferences
+    // Preferences & Modular Features
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { preferencesManager.setThemeMode(mode) }
     fun setLanguage(language: AppLanguage) = viewModelScope.launch { preferencesManager.setLanguage(language) }
     fun setWeekStartDay(isoDay: Int) = viewModelScope.launch { preferencesManager.setWeekStartDay(isoDay) }
@@ -267,6 +279,15 @@ class MihwarViewModel(application: Application) : AndroidViewModel(application) 
     fun setIncludeBetaUpdates(include: Boolean) = viewModelScope.launch {
         preferencesManager.setIncludeBetaUpdates(include)
     }
+    fun setOnboardingCompleted(completed: Boolean) = viewModelScope.launch {
+        preferencesManager.setOnboardingCompleted(completed)
+    }
+    fun setModuleEnabled(key: FeatureModuleKey, enabled: Boolean) = viewModelScope.launch {
+        preferencesManager.setModuleEnabled(key, enabled)
+    }
+    fun setCloudSyncEnabled(enabled: Boolean) = viewModelScope.launch {
+        preferencesManager.setCloudSyncEnabled(enabled)
+    }
 
     private suspend fun rescheduleAlarms() {
         val currentPrefs = preferencesManager.preferencesFlow.first()
@@ -277,6 +298,95 @@ class MihwarViewModel(application: Application) : AndroidViewModel(application) 
             defaultLeadMinutes = currentPrefs.defaultReminderLeadMinutes,
             enabled = currentPrefs.notificationsEnabled
         )
+    }
+
+    // Google Sign-In, Drive appDataFolder Sync & Owner Stats
+    private fun pingSignedInUserIfDue() {
+        viewModelScope.launch {
+            val currentPrefs = preferencesManager.preferencesFlow.first()
+            val updated = GoogleAuthAndStatsManager.pingUserIfDue(app, currentPrefs.lastAuthPingMs)
+            if (updated != currentPrefs.lastAuthPingMs) {
+                preferencesManager.setLastAuthPingMs(updated)
+            }
+        }
+    }
+
+    fun signInWithGoogle(activityContext: Context) {
+        viewModelScope.launch {
+            GoogleAuthAndStatsManager.signInWithGoogle(activityContext)
+                .onSuccess { user ->
+                    _currentUser.value = user
+                    val isAr = prefs.value.language == AppLanguage.AR
+                    _toastMessage.value = if (isAr) "تم تسجيل الدخول: ${user.email}" else "Signed in: ${user.email}"
+                }
+                .onFailure { err ->
+                    val isAr = prefs.value.language == AppLanguage.AR
+                    _toastMessage.value = if (isAr) {
+                        "تعذّر تسجيل الدخول: ${err.localizedMessage}"
+                    } else {
+                        "Sign-in failed: ${err.localizedMessage}"
+                    }
+                }
+        }
+    }
+
+    fun signOutGoogle() {
+        GoogleAuthAndStatsManager.signOut(app)
+        _currentUser.value = null
+        _ownerStats.value = null
+        viewModelScope.launch { preferencesManager.setCloudSyncEnabled(false) }
+    }
+
+    fun clearPendingDriveConsent() {
+        _pendingDriveConsent.value = null
+    }
+
+    private fun scheduleAutoCloudSync() {
+        autoSyncJob?.cancel()
+        autoSyncJob = viewModelScope.launch {
+            delay(30_000L) // Debounce 30s as specified
+            val currentPrefs = preferencesManager.preferencesFlow.first()
+            if (currentPrefs.cloudSyncEnabled && _currentUser.value != null && isNetworkAvailable()) {
+                syncNowToDrive()
+            }
+        }
+    }
+
+    fun syncNowToDrive() {
+        viewModelScope.launch {
+            _syncState.value = SyncState.Syncing
+            when (val auth = DriveAppDataSyncManager.authorizeDriveAppData(app)) {
+                is DriveAuthResult.NeedsConsent -> {
+                    _syncState.value = SyncState.Idle
+                    _pendingDriveConsent.value = auth.pendingIntentSender
+                }
+                is DriveAuthResult.Failed -> {
+                    _syncState.value = SyncState.Error(auth.message)
+                }
+                is DriveAuthResult.Authorized -> {
+                    val json = repository.exportBackupJson()
+                    DriveAppDataSyncManager.uploadBackup(auth.accessToken, json)
+                        .onSuccess { ts ->
+                            preferencesManager.setLastCloudSyncMs(ts)
+                            _syncState.value = SyncState.Success(ts)
+                        }
+                        .onFailure { err ->
+                            _syncState.value = SyncState.Error(err.localizedMessage ?: "Sync failed")
+                        }
+                }
+            }
+        }
+    }
+
+    fun refreshOwnerStats() {
+        viewModelScope.launch {
+            _ownerStatsLoading.value = true
+            _ownerStatsError.value = null
+            GoogleAuthAndStatsManager.fetchOwnerStats(app, includeRecent = true)
+                .onSuccess { _ownerStats.value = it }
+                .onFailure { _ownerStatsError.value = it.localizedMessage ?: "Failed to load stats" }
+            _ownerStatsLoading.value = false
+        }
     }
 
     // Backup & Wipe
@@ -377,6 +487,14 @@ class MihwarViewModel(application: Application) : AndroidViewModel(application) 
                     isChecking = false,
                     statusMessageAr = "أنت على أحدث إصدار (v${result.currentVersion})",
                     statusMessageEn = "You are on the latest version (v${result.currentVersion})"
+                )
+            }
+            is UpdateCheckResult.NoReleasesYet -> {
+                preferencesManager.setLastUpdateCheckMs(System.currentTimeMillis())
+                _updateUiState.value = _updateUiState.value.copy(
+                    isChecking = false,
+                    statusMessageAr = if (isManual) "لا توجد إصدارات منشورة بعد في قناة التحديث." else null,
+                    statusMessageEn = if (isManual) "No releases published yet on the update channel." else null
                 )
             }
             is UpdateCheckResult.Error -> {
