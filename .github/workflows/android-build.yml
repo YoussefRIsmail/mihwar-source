@@ -73,7 +73,7 @@ jobs:
             gradle testDebugUnitTest --no-daemon
           fi
 
-      - name: Decode Release Keystore (if configured)
+      - name: Decode Release Keystore (or Generate Ephemeral Preview Keystore)
         id: keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -81,11 +81,25 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 --decode > app/release.jks
             echo "signed=true" >> $GITHUB_OUTPUT
+            echo "ephemeral=false" >> $GITHUB_OUTPUT
+            echo "Using persistent repository release keystore."
           else
-            echo "signed=false" >> $GITHUB_OUTPUT
+            keytool -genkeypair -v \
+              -keystore app/release.jks \
+              -storetype JKS \
+              -alias mihwar_preview \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 365 \
+              -storepass mihwar_preview_pass \
+              -keypass mihwar_preview_pass \
+              -dname "CN=Mihwar Preview, O=Eng. Youssef Reda, C=EG"
+            echo "signed=true" >> $GITHUB_OUTPUT
+            echo "ephemeral=true" >> $GITHUB_OUTPUT
+            echo "Generated ephemeral preview keystore (for testing R8 Release build)."
           fi
 
-      - name: Build Target APK (Signed Release if Secret Exists, Else Debug)
+      - name: Build R8-Minified Release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -95,29 +109,26 @@ jobs:
           if [ -x ./gradlew ]; then
             GRADLE_CMD="./gradlew"
           fi
-          if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
-            $GRADLE_CMD assembleRelease --no-daemon
-          else
-            $GRADLE_CMD assembleDebug --no-daemon
+          if [ "${{ steps.keystore.outputs.ephemeral }}" = "true" ]; then
+            export KEYSTORE_PASSWORD="mihwar_preview_pass"
+            export KEY_ALIAS="mihwar_preview"
+            export KEY_PASSWORD="mihwar_preview_pass"
           fi
+          $GRADLE_CMD assembleRelease --no-daemon
 
       - name: Collect Target APK & Generate SHA-256 Checksum
         id: collect
         run: |
           mkdir -p ../dist
           rm -f ../dist/*
-          if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
-            TARGET_APK=$(find app/build/outputs/apk/release -maxdepth 1 -name "*.apk" ! -name "*unsigned*" | head -n 1)
-          else
-            TARGET_APK=$(find app/build/outputs/apk/debug -maxdepth 1 -name "*.apk" | head -n 1)
-          fi
+          TARGET_APK=$(find app/build/outputs/apk/release -maxdepth 1 -name "*.apk" ! -name "*unsigned*" | head -n 1)
           if [ -z "$TARGET_APK" ] || [ ! -f "$TARGET_APK" ]; then
-            echo "ERROR: Target APK not found!"
+            echo "ERROR: Release APK not found!"
             exit 1
           fi
-          cp "$TARGET_APK" ../dist/
+          cp "$TARGET_APK" ../dist/mihwar-v1.1.0-release.apk
           cd ../dist
-          APK_FILE=$(ls *.apk | head -n 1)
+          APK_FILE="mihwar-v1.1.0-release.apk"
           APK_HASH=$(sha256sum "$APK_FILE" | awk '{print $1}')
           sha256sum "$APK_FILE" > SHA256SUMS.txt
           echo "apk_file=$APK_FILE" >> $GITHUB_OUTPUT

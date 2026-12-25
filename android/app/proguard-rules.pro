@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Eng. Youssef Reda. All Rights Reserved.
 
 # Keep Kotlinx Serialization
--keepattributes *Annotation*, InnerClasses
+-keepattributes *Annotation*, InnerClasses, Signature
 -dontnote kotlinx.serialization.AnnotationsKt
 -keepclassmembers class kotlinx.serialization.json.** {
     *** Companion;
@@ -25,3 +25,10 @@
 
 # Keep BroadcastReceivers
 -keep public class com.youssefreda.mihwar.notifications.** extends android.content.BroadcastReceiver
+
+# Keep Credential Manager & Google Identity
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+-dontwarn androidx.credentials.**
+-dontwarn com.google.android.gms.**
+-dontwarn com.google.firebase.**
