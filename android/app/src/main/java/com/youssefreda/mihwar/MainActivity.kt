@@ -163,7 +163,10 @@ class MainActivity : ComponentActivity() {
                 LocalLayoutDirection provides layoutDirection,
                 androidx.compose.ui.platform.LocalConfiguration provides localizedContext.resources.configuration
             ) {
-                MihwarTheme(themeMode = prefs.themeMode) {
+                MihwarTheme(
+                    appTheme = prefs.appTheme,
+                    themeMode = prefs.themeMode
+                ) {
                     if (!prefs.onboardingCompleted) {
                         OnboardingScreen(
                             viewModel = viewModel,
@@ -176,9 +179,9 @@ class MainActivity : ComponentActivity() {
                         val showBottomBar = currentRoute != "features" && currentRoute != "owner_stats"
 
                         val navItemColors = androidx.compose.material3.NavigationBarItemDefaults.colors(
-                            selectedIconColor = if (isDark) androidx.compose.ui.graphics.Color(0xFF14B8A6) else androidx.compose.ui.graphics.Color(0xFF0F766E),
-                            selectedTextColor = if (isDark) androidx.compose.ui.graphics.Color(0xFF14B8A6) else androidx.compose.ui.graphics.Color(0xFF0F766E),
-                            indicatorColor = if (isDark) androidx.compose.ui.graphics.Color(0xFF143532) else androidx.compose.ui.graphics.Color(0xFFD9F2EE),
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )

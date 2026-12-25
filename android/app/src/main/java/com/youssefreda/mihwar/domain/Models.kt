@@ -58,6 +58,27 @@ enum class ThemeMode(val labelAr: String, val labelEn: String) {
     DARK("داكن", "Dark")
 }
 
+enum class AppTheme(
+    val labelAr: String,
+    val labelEn: String,
+    val subtitleAr: String,
+    val subtitleEn: String,
+    val isForcedDark: Boolean?,
+    val previewBg: Long,
+    val previewSurface: Long,
+    val previewPrimary: Long,
+    val previewAccent: Long
+) {
+    CLASSIC("كلاسيك", "Classic", "عاجي / أوبسيديان", "Ivory / Obsidian", null, 0xFFF6F7F5, 0xFFFFFFFF, 0xFF0F766E, 0xFFD97706),
+    PAPER("ورقي", "Paper", "ورق كريمي دافئ", "Warm Parchment", false, 0xFFF7F3E9, 0xFFFFFDF7, 0xFF5D4037, 0xFFB45309),
+    SEPIA("عتيق", "Sepia", "حبر ومخطوطات", "Antique Ink", false, 0xFFEFE6D5, 0xFFF8F2E6, 0xFF8C4A27, 0xFFC2703A),
+    SAGE("واحة", "Sage", "أخضر نباتي هادئ", "Botanical Green", false, 0xFFF1F5F0, 0xFFFFFFFF, 0xFF2F6F4E, 0xFFD97706),
+    ROSE_DAWN("فجر", "Dawn", "وردة الصباح الهادئ", "Rosé Pine Dawn", false, 0xFFFAF4ED, 0xFFFFFBF6, 0xFF286983, 0xFFB4637A),
+    NORD("قطبي", "Nord", "أزرق شتوي مريح", "Arctic Frost", true, 0xFF2E3440, 0xFF3B4252, 0xFF88C0D0, 0xFFEBCB8B),
+    ROSE_MOON("قمر", "Moon", "ليل بنفسجي هادئ", "Rosé Pine Moon", true, 0xFF232136, 0xFF2A273F, 0xFF9CCFD8, 0xFFF6C177),
+    AMOLED("أسود", "AMOLED", "أسود نقي للشاشة", "True Black OLED", true, 0xFF000000, 0xFF111518, 0xFF2DD4BF, 0xFFF59E0B)
+}
+
 enum class AppLanguage(val code: String, val labelAr: String, val labelEn: String) {
     AR("ar", "العربية", "Arabic"),
     EN("en", "English", "English")

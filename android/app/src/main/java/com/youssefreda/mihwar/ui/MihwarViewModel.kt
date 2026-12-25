@@ -261,6 +261,9 @@ class MihwarViewModel(application: Application) : AndroidViewModel(application) 
 
     // Preferences & Modular Features
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { preferencesManager.setThemeMode(mode) }
+    fun setAppTheme(theme: com.youssefreda.mihwar.domain.AppTheme) = viewModelScope.launch {
+        preferencesManager.setAppTheme(theme)
+    }
     fun setLanguage(language: AppLanguage) = viewModelScope.launch { preferencesManager.setLanguage(language) }
     fun setWeekStartDay(isoDay: Int) = viewModelScope.launch { preferencesManager.setWeekStartDay(isoDay) }
     fun setShowHijri(show: Boolean) = viewModelScope.launch { preferencesManager.setShowHijri(show) }

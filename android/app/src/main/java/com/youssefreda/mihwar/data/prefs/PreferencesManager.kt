@@ -17,6 +17,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.youssefreda.mihwar.domain.AppLanguage
+import com.youssefreda.mihwar.domain.AppTheme
 import com.youssefreda.mihwar.domain.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -54,6 +55,7 @@ enum class FeatureModuleKey(
 
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val appTheme: AppTheme = AppTheme.CLASSIC,
     val language: AppLanguage = AppLanguage.AR,
     /** ISO day of week: 6 = Saturday (default), 7 = Sunday, 1 = Monday */
     val weekStartDayIso: Int = 6,
@@ -78,6 +80,7 @@ class PreferencesManager(private val context: Context) {
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val APP_THEME = stringPreferencesKey("app_theme")
         val LANGUAGE = stringPreferencesKey("language")
         val WEEK_START_ISO = intPreferencesKey("week_start_iso")
         val SHOW_HIJRI = booleanPreferencesKey("show_hijri")
@@ -112,6 +115,9 @@ class PreferencesManager(private val context: Context) {
             themeMode = prefs[Keys.THEME_MODE]?.let {
                 runCatching { ThemeMode.valueOf(it) }.getOrNull()
             } ?: ThemeMode.SYSTEM,
+            appTheme = prefs[Keys.APP_THEME]?.let {
+                runCatching { AppTheme.valueOf(it) }.getOrNull()
+            } ?: AppTheme.CLASSIC,
             language = prefs[Keys.LANGUAGE]?.let {
                 runCatching { AppLanguage.valueOf(it) }.getOrNull()
             } ?: AppLanguage.AR,
@@ -146,6 +152,10 @@ class PreferencesManager(private val context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setAppTheme(theme: AppTheme) {
+        context.dataStore.edit { it[Keys.APP_THEME] = theme.name }
     }
 
     suspend fun setLanguage(language: AppLanguage) {

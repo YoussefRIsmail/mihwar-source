@@ -262,18 +262,40 @@ fun SettingsScreen(
             }
         }
 
-        // Appearance & Language
+        // Appearance, Themes Gallery & Language
         item {
-            SettingsCard(title = if (isArabic) "المظهر واللغة" else "Appearance & Language") {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ThemeMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = prefs.themeMode == mode,
-                            onClick = { viewModel.setThemeMode(mode) },
-                            label = { Text(if (isArabic) mode.labelAr else mode.labelEn) }
-                        )
+            SettingsCard(title = if (isArabic) "الثيمات والمظهر واللغة" else "Themes, Appearance & Language") {
+                Text(
+                    text = if (isArabic) "اختر طابع التطبيق" else "Choose App Theme",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                ThemeGalleryGrid(
+                    selectedTheme = prefs.appTheme,
+                    isArabic = isArabic,
+                    onSelectTheme = { viewModel.setAppTheme(it) }
+                )
+                if (prefs.appTheme == com.youssefreda.mihwar.domain.AppTheme.CLASSIC) {
+                    Text(
+                        text = if (isArabic) "الوضع (فاتح / داكن)" else "Mode (Light / Dark)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ThemeMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = prefs.themeMode == mode,
+                                onClick = { viewModel.setThemeMode(mode) },
+                                label = { Text(if (isArabic) mode.labelAr else mode.labelEn) }
+                            )
+                        }
                     }
                 }
+                Text(
+                    text = if (isArabic) "اللغة" else "Language",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     AppLanguage.entries.forEach { lang ->
                         FilterChip(
