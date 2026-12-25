@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="mihwar_primary">#0F766E</color>
+    <color name="mihwar_accent">#D97706</color>
+    <color name="mihwar_bg_light">#F6F7F5</color>
+    <color name="mihwar_bg_dark">#0E1318</color>
+    <color name="ic_launcher_background">#0F766E</color>
+</resources>

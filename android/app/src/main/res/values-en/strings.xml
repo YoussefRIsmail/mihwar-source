@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mihwar</string>
+    <string name="notification_channel_reminders">Task &amp; Rhythm Reminders</string>
+    <string name="notification_channel_reminders_desc">Scheduled task and weekly rhythm alerts for Mihwar</string>
+    <string name="notification_action_done">Mark Done</string>
+    <string name="notification_action_snooze">Snooze 10m</string>
+</resources>

@@ -1,0 +1,26 @@
+مِحْوَر | Mihwar — Attribution & Legal Notice
+============================================
+
+Product: Mihwar (مِحْوَر) — Personal Rhythm, Daily Focus & Goals Engine
+Copyright (c) 2026 Eng. Youssef Reda. All Rights Reserved.
+
+Developer & Sole Owner:
+  Name:     Eng. Youssef Reda
+  Phone:    01019584594 (+20 101 958 4594)
+  WhatsApp: https://wa.me/201019584594
+  Email:    yousefzaky25@outlook.com
+  GitHub:   https://github.com/YoussefRIsmail
+
+License Type:
+  Proprietary — All Rights Reserved.
+  This software is NOT open source (NO MIT, NO Apache, NO GPL).
+
+Unauthorized copying, modification, redistribution, republishing, or
+commercial exploitation of this codebase, brand identity, assets, or
+compiled binaries is strictly prohibited without prior written consent
+from Eng. Youssef Reda.
+
+Third-Party Open Source Libraries:
+  This Android application links against standard AndroidX, Jetpack Compose,
+  Kotlin Coroutines, Kotlinx Serialization, Room, DataStore, and Material 3
+  libraries, each governed by its respective upstream license.

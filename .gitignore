@@ -1,0 +1,23 @@
+# Build & Gradle
+*.iml
+.gradle/
+**/build/
+local.properties
+.idea/
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.dex
+
+# Keystores & Secrets — NEVER commit
+*.jks
+*.keystore
+signing.properties
+keystore.properties
+google-services.json
+
+# Generated dist
+dist/
