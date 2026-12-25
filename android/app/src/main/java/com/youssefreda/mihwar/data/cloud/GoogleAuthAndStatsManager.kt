@@ -53,8 +53,13 @@ object GoogleAuthAndStatsManager {
     }
 
     suspend fun signInWithGoogle(context: Context): Result<CloudUser> = runCatching {
+        val isArabic = Locale.getDefault().language.startsWith("ar")
         check(isFirebaseConfigured(context)) {
-            "Firebase is not configured in this build (missing google-services.json)."
+            if (isArabic) {
+                "المزامنة السحابية عبر Google غير مفعّلة في هذه النسخة التجريبية. يمكنك الاستمرار في استخدام التطبيق محلياً بنسبة 100%."
+            } else {
+                "Google Cloud Sync is not enabled in this preview build. You can continue using Mihwar 100% offline."
+            }
         }
 
         val webClientIdRes = context.resources.getIdentifier(
@@ -63,7 +68,11 @@ object GoogleAuthAndStatsManager {
             context.packageName
         )
         check(webClientIdRes != 0) {
-            "Missing default_web_client_id. Add google-services.json and SHA-1/SHA-256 in Firebase Console."
+            if (isArabic) {
+                "إعدادات تسجيل الدخول عبر Google غير مكتملة في هذه النسخة. يعمل التطبيق محلياً دون انقطاع."
+            } else {
+                "Google Sign-In configuration is incomplete in this build. Local offline use continues normally."
+            }
         }
         val serverClientId = context.getString(webClientIdRes)
 

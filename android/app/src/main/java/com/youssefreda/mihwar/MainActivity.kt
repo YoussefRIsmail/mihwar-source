@@ -82,6 +82,19 @@ class MainActivity : ComponentActivity() {
             val layoutDirection = if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
             val scope = rememberCoroutineScope()
             val snackbarHostState = remember { SnackbarHostState() }
+            val isDark = when (prefs.themeMode) {
+                com.youssefreda.mihwar.domain.ThemeMode.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
+                com.youssefreda.mihwar.domain.ThemeMode.LIGHT -> false
+                com.youssefreda.mihwar.domain.ThemeMode.DARK -> true
+            }
+            val localizedContext = remember(prefs.language) {
+                val locale = java.util.Locale(prefs.language.code)
+                java.util.Locale.setDefault(locale)
+                val config = android.content.res.Configuration(resources.configuration)
+                config.setLocale(locale)
+                config.setLayoutDirection(locale)
+                createConfigurationContext(config)
+            }
 
             val driveConsentLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.StartIntentSenderForResult()
@@ -146,7 +159,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides layoutDirection,
+                androidx.compose.ui.platform.LocalConfiguration provides localizedContext.resources.configuration
+            ) {
                 MihwarTheme(themeMode = prefs.themeMode) {
                     if (!prefs.onboardingCompleted) {
                         OnboardingScreen(
@@ -158,6 +174,14 @@ class MainActivity : ComponentActivity() {
                         val backStackEntry by navController.currentBackStackEntryAsState()
                         val currentRoute = backStackEntry?.destination?.route
                         val showBottomBar = currentRoute != "features" && currentRoute != "owner_stats"
+
+                        val navItemColors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                            selectedIconColor = if (isDark) androidx.compose.ui.graphics.Color(0xFF14B8A6) else androidx.compose.ui.graphics.Color(0xFF0F766E),
+                            selectedTextColor = if (isDark) androidx.compose.ui.graphics.Color(0xFF14B8A6) else androidx.compose.ui.graphics.Color(0xFF0F766E),
+                            indicatorColor = if (isDark) androidx.compose.ui.graphics.Color(0xFF143532) else androidx.compose.ui.graphics.Color(0xFFD9F2EE),
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
 
                         Scaffold(
                             snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -178,7 +202,8 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 },
                                                 icon = { Icon(dest.icon, contentDescription = null) },
-                                                label = { Text(if (isArabic) dest.labelAr else dest.labelEn) }
+                                                label = { Text(if (isArabic) dest.labelAr else dest.labelEn) },
+                                                colors = navItemColors
                                             )
                                         }
                                     }

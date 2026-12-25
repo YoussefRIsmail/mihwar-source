@@ -20,7 +20,7 @@
     <string name="settings_last_checked">آخر تحقق: %1$s</string>
     <string name="settings_check_updates">التحقق الآن</string>
     <string name="settings_auto_check_updates">التحقق التلقائي من التحديثات</string>
-    <string name="settings_customize_features">إدارة الوحدات والمزايا</string>
+    <string name="settings_customize_features">تخصيص الوحدات والمزايا</string>
     <string name="settings_owner_dashboard">لوحة إحصائيات المالك</string>
     <string name="settings_cloud_sync">الحساب والمزامنة السحابية (Google)</string>
     <string name="settings_battery_opt">تحسين عمل التنبيهات بالخلفية</string>

@@ -99,10 +99,17 @@ fun SettingsScreen(
     val currentUser by viewModel.currentUser.collectAsState()
     val syncState by viewModel.syncState.collectAsState()
     val isArabic = prefs.language == AppLanguage.AR
-    val activeLocale = if (isArabic) Locale("ar") else Locale.ENGLISH
+    val activeLocale = remember(prefs.language) { if (isArabic) Locale("ar") else Locale.ENGLISH }
+    val stringsRes = remember(context, prefs.language) {
+        val cfg = android.content.res.Configuration(context.resources.configuration)
+        cfg.setLocale(activeLocale)
+        context.createConfigurationContext(cfg).resources
+    }
+    fun tr(id: Int): String = stringsRes.getString(id)
+    fun tr(id: Int, vararg args: Any): String = stringsRes.getString(id, *args)
 
-    val noAppMsg = stringResource(R.string.settings_no_app_handler)
-    val neverCheckedMsg = stringResource(R.string.settings_never_checked)
+    val noAppMsg = tr(R.string.settings_no_app_handler)
+    val neverCheckedMsg = tr(R.string.settings_never_checked)
 
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showLicenseDialog by remember { mutableStateOf(false) }
@@ -132,7 +139,7 @@ fun SettingsScreen(
 
         // Customize Features (Modular Toggles)
         item {
-            SettingsCard(title = stringResource(R.string.settings_customize_features)) {
+            SettingsCard(title = tr(R.string.settings_customize_features)) {
                 Text(
                     text = if (isArabic) {
                         "فعّل أو أخفِ وحدات التطبيق بحرية (Big 3، مؤقت التركيز، صندوق الأفكار، ترحيل متبقيات أمس...)."
@@ -149,14 +156,14 @@ fun SettingsScreen(
                 ) {
                     Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))
-                    Text(stringResource(R.string.settings_customize_features))
+                    Text(tr(R.string.settings_customize_features))
                 }
             }
         }
 
         // Zero-Cost Google Sign-In & Drive appDataFolder Sync
         item {
-            SettingsCard(title = stringResource(R.string.settings_cloud_sync)) {
+            SettingsCard(title = tr(R.string.settings_cloud_sync)) {
                 val user = currentUser
                 if (user == null) {
                     Text(
@@ -248,7 +255,7 @@ fun SettingsScreen(
                         ) {
                             Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.size(8.dp))
-                            Text(stringResource(R.string.settings_owner_dashboard))
+                            Text(tr(R.string.settings_owner_dashboard))
                         }
                     }
                 }
@@ -365,7 +372,7 @@ fun SettingsScreen(
                 ) {
                     Icon(Icons.Rounded.BatteryAlert, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(6.dp))
-                    Text(stringResource(R.string.settings_battery_opt))
+                    Text(tr(R.string.settings_battery_opt))
                 }
             }
         }
@@ -393,7 +400,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.size(6.dp))
-                        Text(stringResource(R.string.settings_export))
+                        Text(tr(R.string.settings_export))
                     }
                     OutlinedButton(
                         onClick = onImportBackup,
@@ -402,7 +409,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.size(6.dp))
-                        Text(stringResource(R.string.settings_import))
+                        Text(tr(R.string.settings_import))
                     }
                 }
                 TextButton(
@@ -411,7 +418,7 @@ fun SettingsScreen(
                 ) {
                     Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(6.dp))
-                    Text(stringResource(R.string.settings_wipe_data))
+                    Text(tr(R.string.settings_wipe_data))
                 }
             }
         }
@@ -424,7 +431,7 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(stringResource(R.string.settings_auto_check_updates))
+                    Text(tr(R.string.settings_auto_check_updates))
                     Switch(
                         checked = prefs.autoCheckUpdates,
                         onCheckedChange = { viewModel.setAutoCheckUpdates(it) }
@@ -442,7 +449,7 @@ fun SettingsScreen(
                     )
                 }
                 Text(
-                    text = stringResource(R.string.settings_last_checked, lastCheckedText),
+                    text = tr(R.string.settings_last_checked, lastCheckedText),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -470,7 +477,7 @@ fun SettingsScreen(
                         Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                     Spacer(Modifier.size(8.dp))
-                    Text(stringResource(R.string.settings_check_updates))
+                    Text(tr(R.string.settings_check_updates))
                 }
             }
         }
@@ -496,7 +503,7 @@ fun SettingsScreen(
                             tint = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = stringResource(R.string.settings_about_title),
+                            text = tr(R.string.settings_about_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -510,13 +517,13 @@ fun SettingsScreen(
                     )
 
                     Text(
-                        text = stringResource(R.string.settings_copyright_statement, BuildConfig.DEVELOPER_NAME),
+                        text = tr(R.string.settings_copyright_statement, BuildConfig.DEVELOPER_NAME),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold
                     )
 
                     Text(
-                        text = stringResource(R.string.settings_legal_notice),
+                        text = tr(R.string.settings_legal_notice),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -540,7 +547,7 @@ fun SettingsScreen(
                         ) {
                             Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.size(6.dp))
-                            Text(stringResource(R.string.settings_action_call))
+                            Text(tr(R.string.settings_action_call))
                         }
 
                         Button(
@@ -555,7 +562,7 @@ fun SettingsScreen(
                         ) {
                             Icon(Icons.Rounded.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.size(6.dp))
-                            Text(stringResource(R.string.settings_action_whatsapp))
+                            Text(tr(R.string.settings_action_whatsapp))
                         }
 
                         OutlinedButton(
@@ -573,16 +580,16 @@ fun SettingsScreen(
                         ) {
                             Icon(Icons.Rounded.Email, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.size(6.dp))
-                            Text(stringResource(R.string.settings_action_email))
+                            Text(tr(R.string.settings_action_email))
                         }
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TextButton(onClick = { showPrivacyDialog = true }) {
-                            Text(stringResource(R.string.settings_privacy_policy))
+                            Text(tr(R.string.settings_privacy_policy))
                         }
                         TextButton(onClick = { showLicenseDialog = true }) {
-                            Text(stringResource(R.string.settings_license_notice))
+                            Text(tr(R.string.settings_license_notice))
                         }
                     }
 
@@ -599,7 +606,7 @@ fun SettingsScreen(
     if (showPrivacyDialog) {
         AlertDialog(
             onDismissRequest = { showPrivacyDialog = false },
-            title = { Text(stringResource(R.string.settings_privacy_policy)) },
+            title = { Text(tr(R.string.settings_privacy_policy)) },
             text = {
                 Text(
                     if (isArabic) {
@@ -620,7 +627,7 @@ fun SettingsScreen(
     if (showLicenseDialog) {
         AlertDialog(
             onDismissRequest = { showLicenseDialog = false },
-            title = { Text(stringResource(R.string.settings_license_notice)) },
+            title = { Text(tr(R.string.settings_license_notice)) },
             text = {
                 Text(
                     "Proprietary — All Rights Reserved © 2026 Eng. Youssef Reda.\n\n" +

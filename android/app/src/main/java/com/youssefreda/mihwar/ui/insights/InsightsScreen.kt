@@ -47,7 +47,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.youssefreda.mihwar.data.MihwarRepository
 import com.youssefreda.mihwar.domain.AppLanguage
 import com.youssefreda.mihwar.domain.DayCompletionRecord
@@ -59,6 +61,30 @@ import com.youssefreda.mihwar.ui.MihwarViewModel
 import java.time.LocalDate
 import java.time.YearMonth
 
+private fun shortWeekdayHeader(isoDayOfWeek: Int, isArabic: Boolean): String = if (isArabic) {
+    when (isoDayOfWeek) {
+        6 -> "س"
+        7 -> "ح"
+        1 -> "ن"
+        2 -> "ث"
+        3 -> "ر"
+        4 -> "خ"
+        5 -> "ج"
+        else -> ""
+    }
+} else {
+    when (isoDayOfWeek) {
+        6 -> "Sat"
+        7 -> "Sun"
+        1 -> "Mon"
+        2 -> "Tue"
+        3 -> "Wed"
+        4 -> "Thu"
+        5 -> "Fri"
+        else -> ""
+    }
+}
+
 @Composable
 fun InsightsScreen(viewModel: MihwarViewModel) {
     val prefs by viewModel.prefs.collectAsState()
@@ -67,6 +93,10 @@ fun InsightsScreen(viewModel: MihwarViewModel) {
 
     var currentMonth by remember { mutableStateOf(YearMonth.now()) }
     var selectedInspectDate by remember { mutableStateOf<LocalDate?>(null) }
+
+    val orderedWeekdays = remember(prefs.weekStartDayIso) {
+        (0..6).map { ((prefs.weekStartDayIso - 1 + it) % 7) + 1 }
+    }
 
     val startOfMonth = currentMonth.atDay(1)
     val endOfMonth = currentMonth.atEndOfMonth()
@@ -86,6 +116,13 @@ fun InsightsScreen(viewModel: MihwarViewModel) {
                 completedCount = scheduled.count { completedIds.contains(it.id) }
             )
         }
+    }
+
+    // Pad leading empty cells so day 1 aligns cleanly under its real weekday column
+    val calendarCells: List<DayCompletionRecord?> = remember(dayRecords, orderedWeekdays) {
+        val firstDayIso = startOfMonth.dayOfWeek.value
+        val leadingBlanks = orderedWeekdays.indexOf(firstDayIso).coerceAtLeast(0)
+        List(leadingBlanks) { null } + dayRecords
     }
 
     val currentStreak = remember(dayRecords) { StatsCalculator.calculateCurrentStreak(dayRecords, LocalDate.now()) }
@@ -133,14 +170,14 @@ fun InsightsScreen(viewModel: MihwarViewModel) {
             }
         }
 
-        // Monthly Ring Calendar
+        // Monthly Ring Calendar with Weekday Headers
         item {
             Card(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -163,40 +200,63 @@ fun InsightsScreen(viewModel: MihwarViewModel) {
                         }
                     }
 
-                    val chunks = dayRecords.chunked(7)
+                    // Weekday Column Header Row
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp, bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        orderedWeekdays.forEach { iso ->
+                            Text(
+                                text = shortWeekdayHeader(iso, isArabic),
+                                modifier = Modifier.weight(1f),
+                                textAlign = TextAlign.Center,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    val chunks = calendarCells.chunked(7)
                     chunks.forEach { weekRow ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             weekRow.forEach { rec ->
-                                val isToday = rec.date == LocalDate.now()
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .aspectRatio(1f)
-                                        .clickable { selectedInspectDate = rec.date }
-                                ) {
-                                    Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
-                                        val stroke = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
-                                        drawCircle(color = trackColor, style = stroke)
-                                        if (rec.ratio > 0f) {
-                                            drawArc(
-                                                color = primaryColor,
-                                                startAngle = -90f,
-                                                sweepAngle = rec.ratio * 360f,
-                                                useCenter = false,
-                                                style = stroke
-                                            )
+                                if (rec == null) {
+                                    Spacer(modifier = Modifier.weight(1f).aspectRatio(1f))
+                                } else {
+                                    val isToday = rec.date == LocalDate.now()
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .aspectRatio(1f)
+                                            .clickable { selectedInspectDate = rec.date }
+                                    ) {
+                                        Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
+                                            val stroke = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
+                                            drawCircle(color = trackColor, style = stroke)
+                                            if (rec.ratio > 0f) {
+                                                drawArc(
+                                                    color = primaryColor,
+                                                    startAngle = -90f,
+                                                    sweepAngle = rec.ratio * 360f,
+                                                    useCenter = false,
+                                                    style = stroke
+                                                )
+                                            }
                                         }
+                                        Text(
+                                            text = "${rec.date.dayOfMonth}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isToday) primaryColor else MaterialTheme.colorScheme.onSurface
+                                        )
                                     }
-                                    Text(
-                                        text = "${rec.date.dayOfMonth}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isToday) primaryColor else MaterialTheme.colorScheme.onSurface
-                                    )
                                 }
                             }
                             repeat(7 - weekRow.size) {

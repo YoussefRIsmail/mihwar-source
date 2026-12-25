@@ -65,7 +65,7 @@ fun FeaturesScreen(
                 }
                 Column {
                     Text(
-                        text = if (isArabic) "إدارة الوحدات والمزايا" else "Customize Features",
+                        text = if (isArabic) "تخصيص الوحدات والمزايا" else "Customize Features",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )

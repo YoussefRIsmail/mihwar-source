@@ -23,7 +23,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -44,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -55,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.youssefreda.mihwar.data.MihwarRepository
 import com.youssefreda.mihwar.data.local.TaskEntity
@@ -80,10 +83,22 @@ fun WeekScreen(viewModel: MihwarViewModel) {
         (0..6).map { ((prefs.weekStartDayIso - 1 + it) % 7) + 1 }
     }
 
-    var selectedIsoDay by remember { mutableIntStateOf(LocalDate.now().dayOfWeek.value) }
+    val todayIsoDay = remember { LocalDate.now().dayOfWeek.value }
+    var selectedIsoDay by remember { mutableIntStateOf(todayIsoDay) }
     var overviewMode by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
     var taskToCopy by remember { mutableStateOf<TaskEntity?>(null) }
+
+    val dayStripState = rememberLazyListState()
+    val selectedDayIndex = remember(orderedDays, selectedIsoDay) {
+        orderedDays.indexOf(selectedIsoDay).coerceAtLeast(0)
+    }
+
+    LaunchedEffect(selectedDayIndex, overviewMode) {
+        if (!overviewMode) {
+            dayStripState.animateScrollToItem(selectedDayIndex)
+        }
+    }
 
     val weeklyTasks = remember(allTasks) {
         allTasks.filter { it.recurrenceType != RecurrenceType.ONE_OFF.name }
@@ -149,16 +164,26 @@ fun WeekScreen(viewModel: MihwarViewModel) {
 
             if (!overviewMode) {
                 item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(orderedDays) { iso ->
+                    LazyRow(
+                        state = dayStripState,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        itemsIndexed(orderedDays) { _, iso ->
                             val count = weeklyTasks.count {
                                 MihwarRepository.parseWeekdays(it.weekdaysCsv).contains(iso)
                             }
                             val selected = iso == selectedIsoDay
+                            val isToday = iso == todayIsoDay
+                            val chipBorder = if (isToday && !selected) {
+                                BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                            } else {
+                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            }
+
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
                                 color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                border = chipBorder,
                                 modifier = Modifier.clickable { selectedIsoDay = iso }
                             ) {
                                 Column(
@@ -168,12 +193,15 @@ fun WeekScreen(viewModel: MihwarViewModel) {
                                     Text(
                                         text = weekdayLabel(iso, isArabic),
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary
+                                        else if (isToday) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = "$count",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -184,6 +212,7 @@ fun WeekScreen(viewModel: MihwarViewModel) {
                 if (conflicts.isNotEmpty()) {
                     item {
                         Card(
+                            modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(16.dp),
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.1f)
@@ -218,25 +247,33 @@ fun WeekScreen(viewModel: MihwarViewModel) {
                 if (dayTasks.isEmpty()) {
                     item {
                         Card(
+                            modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(20.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
-                            Text(
-                                text = if (isArabic) {
-                                    "لا توجد مهام متكررة يوم ${weekdayLabel(selectedIsoDay, true)}."
-                                } else {
-                                    "No recurring tasks for ${weekdayLabel(selectedIsoDay, false)}."
-                                },
-                                modifier = Modifier.padding(24.dp),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 24.dp, vertical = 28.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (isArabic) {
+                                        "لا توجد مهام متكررة يوم ${weekdayLabel(selectedIsoDay, true)}."
+                                    } else {
+                                        "No recurring tasks for ${weekdayLabel(selectedIsoDay, false)}."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
                 }
 
-                items(dayTasks, key = { it.id }) { task ->
+                itemsIndexed(dayTasks, key = { _, t -> t.id }) { _, task ->
                     val cat = runCatching { TaskCategory.valueOf(task.category) }.getOrDefault(TaskCategory.PERSONAL)
                     Surface(
                         shape = RoundedCornerShape(20.dp),
@@ -275,14 +312,18 @@ fun WeekScreen(viewModel: MihwarViewModel) {
                 }
             } else {
                 // Full Week Overview
-                items(orderedDays) { iso ->
+                itemsIndexed(orderedDays) { _, iso ->
                     val list = weeklyTasks
                         .filter { MihwarRepository.parseWeekdays(it.weekdaysCsv).contains(iso) }
                         .sortedBy { it.startMinute ?: Int.MAX_VALUE }
                     Card(
                         shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        border = if (iso == todayIsoDay) {
+                            BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                        } else {
+                            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(

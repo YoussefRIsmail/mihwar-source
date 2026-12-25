@@ -126,9 +126,9 @@ jobs:
             echo "ERROR: Release APK not found!"
             exit 1
           fi
-          cp "$TARGET_APK" ../dist/mihwar-v1.1.0-release.apk
+          cp "$TARGET_APK" ../dist/mihwar-v1.1.1-release.apk
           cd ../dist
-          APK_FILE="mihwar-v1.1.0-release.apk"
+          APK_FILE="mihwar-v1.1.1-release.apk"
           APK_HASH=$(sha256sum "$APK_FILE" | awk '{print $1}')
           sha256sum "$APK_FILE" > SHA256SUMS.txt
           echo "apk_file=$APK_FILE" >> $GITHUB_OUTPUT
